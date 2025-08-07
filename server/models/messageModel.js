@@ -1,9 +1,10 @@
 const mongoose = require("mongoose");
 
-const MessageSchema = mongoose.Schema(
+const messageSchema = mongoose.Schema(
   {
     message: {
-      text: { type: String, required: true },
+      type: mongoose.Schema.Types.Mixed, // Accepts object or string
+      required: true,
     },
     users: Array,
     sender: {
@@ -12,9 +13,7 @@ const MessageSchema = mongoose.Schema(
       required: true,
     },
   },
-  {
-    timestamps: true,
-  }
+  { timestamps: true }
 );
 
-module.exports = mongoose.model("Messages", MessageSchema);
+module.exports = mongoose.model("Messages", messageSchema);

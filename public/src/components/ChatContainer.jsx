@@ -11,63 +11,98 @@ export default function ChatContainer({ currentChat, socket }) {
   const scrollRef = useRef();
   const [arrivalMessage, setArrivalMessage] = useState(null);
 
-  useEffect(async () => {
-    const data = await JSON.parse(
-      localStorage.getItem(process.env.REACT_APP_LOCALHOST_KEY)
-    );
-    const response = await axios.post(recieveMessageRoute, {
-      from: data._id,
-      to: currentChat._id,
-    });
-    setMessages(response.data);
-  }, [currentChat]);
-
   useEffect(() => {
-    const getCurrentChat = async () => {
-      if (currentChat) {
-        await JSON.parse(
+    let isMounted = true;
+    
+    async function fetchMessages() {
+      try {
+        const data = await JSON.parse(
           localStorage.getItem(process.env.REACT_APP_LOCALHOST_KEY)
-        )._id;
+        );
+        const response = await axios.post(recieveMessageRoute, {
+          from: data._id,
+          to: currentChat?._id,
+        });
+        if (isMounted) {
+          // Normalize message format
+          const normalizedMessages = response.data.map(msg => {
+            if (typeof msg.message === 'string') {
+              return { ...msg, message: { type: "text", content: msg.message } };
+            }
+            return msg;
+          });
+          setMessages(normalizedMessages);
+        }
+      } catch (err) {
+        if (isMounted) setMessages([]);
       }
+    }
+    
+    if (currentChat) fetchMessages();
+    
+    return () => {
+      isMounted = false;
     };
-    getCurrentChat();
   }, [currentChat]);
 
   const handleSendMsg = async (msg) => {
-    const data = await JSON.parse(
-      localStorage.getItem(process.env.REACT_APP_LOCALHOST_KEY)
-    );
-    socket.current.emit("send-msg", {
-      to: currentChat._id,
-      from: data._id,
-      msg,
-    });
-    await axios.post(sendMessageRoute, {
-      from: data._id,
-      to: currentChat._id,
-      message: msg,
-    });
+    try {
+      const data = await JSON.parse(
+        localStorage.getItem(process.env.REACT_APP_LOCALHOST_KEY)
+      );
+      
+      socket.current.emit("send-msg", {
+        to: currentChat._id,
+        from: data._id,
+        msg,
+      });
+      
+      await axios.post(sendMessageRoute, {
+        from: data._id,
+        to: currentChat._id,
+        message: msg,
+      });
 
-    const msgs = [...messages];
-    msgs.push({ fromSelf: true, message: msg });
-    setMessages(msgs);
+      setMessages(prev => [...prev, { fromSelf: true, message: msg }]);
+    } catch (error) {
+      console.error("Error sending message:", error);
+    }
   };
 
   useEffect(() => {
-    if (socket.current) {
-      socket.current.on("msg-recieve", (msg) => {
-        setArrivalMessage({ fromSelf: false, message: msg });
-      });
+    const socketInstance = socket.current;
+    const handleMsgReceive = (msg) => {
+      setArrivalMessage({ fromSelf: false, message: msg });
+    };
+
+    if (socketInstance) {
+      socketInstance.on("msg-recieve", handleMsgReceive);
     }
-  }, []);
+
+    return () => {
+      if (socketInstance) {
+        socketInstance.off("msg-recieve", handleMsgReceive);
+      }
+    };
+  }, [socket]);
 
   useEffect(() => {
-    arrivalMessage && setMessages((prev) => [...prev, arrivalMessage]);
+    if (arrivalMessage) {
+      setMessages(prev => [...prev, arrivalMessage]);
+    }
   }, [arrivalMessage]);
 
   useEffect(() => {
     scrollRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
+
+  if (!currentChat) {
+    return (
+      <div style={{ color: "white", textAlign: "center", marginTop: "2rem" }}>
+        Select a chat to start messaging
+      </div>
+    );
+  }
 
   return (
     <Container>
@@ -75,37 +110,51 @@ export default function ChatContainer({ currentChat, socket }) {
         <div className="user-details">
           <div className="avatar">
             <img
-              src={`data:image/svg+xml;base64,${currentChat.avatarImage}`}
+              src={
+                currentChat.avatarImage
+                  ? `data:image/svg+xml;base64,${currentChat.avatarImage}`
+                  : ""
+              }
               alt=""
             />
           </div>
           <div className="username">
-            <h3>{currentChat.username}</h3>
+            <h3>{currentChat.username || "Unknown"}</h3>
           </div>
         </div>
         <Logout />
       </div>
+
       <div className="chat-messages">
-        {messages.map((message) => {
-          return (
-            <div ref={scrollRef} key={uuidv4()}>
-              <div
-                className={`message ${
-                  message.fromSelf ? "sended" : "recieved"
-                }`}
-              >
-                <div className="content ">
-                  <p>{message.message}</p>
-                </div>
+        {messages.map((message) => (
+          <div ref={scrollRef} key={uuidv4()}>
+            <div className={`message ${message.fromSelf ? "sended" : "recieved"}`}>
+              <div className="content">
+                {message.message?.type === "image" ? (
+                  <img
+                    src={message.message.content}
+                    alt="sent"
+                    style={{
+                      maxWidth: "400px",
+                      maxHeight: "350px",
+                      borderRadius: "1rem",
+                      border: "1px solid #4e0eff",
+                    }}
+                  />
+                ) : (
+                  <p>{message.message?.content}</p>
+                )}
               </div>
             </div>
-          );
-        })}
+          </div>
+        ))}
       </div>
+
       <ChatInput handleSendMsg={handleSendMsg} />
     </Container>
   );
 }
+
 
 const Container = styled.div`
   display: grid;
@@ -171,7 +220,7 @@ const Container = styled.div`
         background-color: #4f04ff21;
       }
     }
-    .recieved {
+      .recieved {
       justify-content: flex-start;
       .content {
         background-color: #9900ff20;

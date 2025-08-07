@@ -1,39 +1,69 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import { BsEmojiSmileFill } from "react-icons/bs";
 import { IoMdSend } from "react-icons/io";
+import { MdPhoto } from "react-icons/md";
 import styled from "styled-components";
 import Picker from "emoji-picker-react";
 
 export default function ChatInput({ handleSendMsg }) {
   const [msg, setMsg] = useState("");
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
+  const fileInputRef = useRef(null);
+
   const handleEmojiPickerhideShow = () => {
     setShowEmojiPicker(!showEmojiPicker);
   };
 
   const handleEmojiClick = (event, emojiObject) => {
-    let message = msg;
-    message += emojiObject.emoji;
-    setMsg(message);
+    setMsg((prev) => prev + emojiObject.emoji);
   };
 
   const sendChat = (event) => {
     event.preventDefault();
     if (msg.length > 0) {
-      handleSendMsg(msg);
+      handleSendMsg({ type: "text", content: msg });
       setMsg("");
     }
   };
 
+  const handlePhotoClick = () => {
+    fileInputRef.current.click();
+  };
+
+  const handleFileChange = (event) => {
+    const file = event.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      handleSendMsg({ type: "image", content: reader.result });
+    };
+    reader.readAsDataURL(file);
+    event.target.value = null;
+  };
+
   return (
     <Container>
-      <div className="button-container">
-        <div className="emoji">
-          <BsEmojiSmileFill onClick={handleEmojiPickerhideShow} />
-          {showEmojiPicker && <Picker onEmojiClick={handleEmojiClick} />}
+      <form className="input-container" onSubmit={sendChat}>
+        <div className="input-icons">
+          <span className="icon emoji">
+            <BsEmojiSmileFill onClick={handleEmojiPickerhideShow} />
+            {showEmojiPicker && (
+              <div className="emoji-picker">
+                <Picker onEmojiClick={handleEmojiClick} />
+              </div>
+            )}
+          </span>
+          <span className="icon photo" onClick={handlePhotoClick}>
+            <MdPhoto />
+            <input
+              type="file"
+              accept="image/*"
+              ref={fileInputRef}
+              style={{ display: "none" }}
+              onChange={handleFileChange}
+            />
+          </span>
         </div>
-      </div>
-      <form className="input-container" onSubmit={(event) => sendChat(event)}>
         <input
           type="text"
           placeholder="type your message here"
@@ -51,74 +81,66 @@ export default function ChatInput({ handleSendMsg }) {
 const Container = styled.div`
   display: grid;
   align-items: center;
-  grid-template-columns: 5% 95%;
+  grid-template-columns: 100%;
   background-color: #080420;
   padding: 0 2rem;
   @media screen and (min-width: 720px) and (max-width: 1080px) {
     padding: 0 1rem;
     gap: 1rem;
   }
-  .button-container {
-    display: flex;
-    align-items: center;
-    color: white;
-    gap: 1rem;
-    .emoji {
-      position: relative;
-      svg {
-        font-size: 1.5rem;
-        color: #ffff00c8;
-        cursor: pointer;
-      }
-      .emoji-picker-react {
-        position: absolute;
-        top: -350px;
-        background-color: #080420;
-        box-shadow: 0 5px 10px #9a86f3;
-        border-color: #9a86f3;
-        .emoji-scroll-wrapper::-webkit-scrollbar {
-          background-color: #080420;
-          width: 5px;
-          &-thumb {
-            background-color: #9a86f3;
-          }
-        }
-        .emoji-categories {
-          button {
-            filter: contrast(0);
-          }
-        }
-        .emoji-search {
-          background-color: transparent;
-          border-color: #9a86f3;
-        }
-        .emoji-group:before {
-          background-color: #080420;
-        }
-      }
-    }
-  }
   .input-container {
-    width: 100%;
+    width: 1800px;
     border-radius: 2rem;
     display: flex;
     align-items: center;
-    gap: 2rem;
+    gap: 1rem;
     background-color: #ffffff34;
-    input {
-      width: 90%;
-      height: 60%;
+    position: relative;
+    input[type="text"] {
+      width: 100%;
+      border:none;
+      height: 70px;
       background-color: transparent;
       color: white;
       border: none;
-      padding-left: 1rem;
+      padding-left: 3.5rem;
       font-size: 1.2rem;
-
       &::selection {
         background-color: #9a86f3;
       }
       &:focus {
         outline: none;
+      }
+    }
+    .input-icons {
+      position: absolute;
+      right: 9rem;
+      top: 50%;
+      transform: translateY(-50%);
+      display: flex;
+      gap: 0.7rem;
+      .icon {
+        display: flex;
+        align-items: center;
+        cursor: pointer;
+        svg {
+          font-size: 1.5rem;
+        }
+      }
+      .emoji svg {
+        color: #ffff00c8;
+      }
+      .photo svg {
+        color: #4e0eff;
+      }
+      .emoji-picker {
+        position: absolute;
+        top: -350px;
+        left: 0;
+        z-index: 10;
+        background-color: #080420;
+        box-shadow: 0 5px 10px #9a86f3;
+        border-color: #9a86f3;
       }
     }
     button {
@@ -129,6 +151,7 @@ const Container = styled.div`
       align-items: center;
       background-color: #9a86f3;
       border: none;
+      margin-left: 0.5rem;
       @media screen and (min-width: 720px) and (max-width: 1080px) {
         padding: 0.3rem 1rem;
         svg {
